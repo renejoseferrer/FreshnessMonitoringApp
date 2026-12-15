@@ -43,6 +43,10 @@ const getPhotoUrl = (photoPath) => {
     return '';
   }
 
+  if (/^https?:\/\//i.test(photoPath)) {
+    return photoPath;
+  }
+
   const client = requireClient();
   const { data } = client.storage.from(PRODUCT_BUCKET).getPublicUrl(photoPath);
   return data.publicUrl || '';
@@ -84,6 +88,16 @@ const mapCatalogItem = (row) => ({
   photoPath: row.photo_path || '',
   photo: getPhotoUrl(row.photo_path),
 });
+
+const fetchCatalogData = async (client) => {
+  const { data, error } = await client
+    .from('product_catalog')
+    .select('id, name, plu, barcode, photo_path')
+    .order('name', { ascending: true });
+
+  throwIfError(error, 'Could not load the product catalog.');
+  return (data || []).map(mapCatalogItem);
+};
 
 const mapActivity = (row) => ({
   id: row.id,
@@ -146,10 +160,7 @@ const fetchStoreData = async (client, profile) => {
     .order('expiration', { ascending: true })
     .order('updated_at', { ascending: false });
 
-  const catalogPromise = client
-    .from('product_catalog')
-    .select('id, name, plu, barcode, photo_path')
-    .order('name', { ascending: true });
+  const catalogPromise = fetchCatalogData(client);
 
   const operatorsPromise = profile.role === 'developer'
     ? client
@@ -159,19 +170,18 @@ const fetchStoreData = async (client, profile) => {
         .order('created_at', { ascending: true })
     : Promise.resolve({ data: [], error: null });
 
-  const [dashboardResult, catalogResult, operatorsResult] = await Promise.all([
+  const [dashboardResult, catalogData, operatorsResult] = await Promise.all([
     dashboardPromise,
     catalogPromise,
     operatorsPromise,
   ]);
 
   throwIfError(dashboardResult.error, 'Could not load dashboard items.');
-  throwIfError(catalogResult.error, 'Could not load the product catalog.');
   throwIfError(operatorsResult.error, 'Could not load operator accounts.');
 
   return {
     dashboard: (dashboardResult.data || []).map(mapDashboardItem),
-    productDB: (catalogResult.data || []).map(mapCatalogItem),
+    productDB: catalogData,
     operators: (operatorsResult.data || []).map(mapOperator),
   };
 };
@@ -226,6 +236,14 @@ const resolvePhotoPath = async (client, user, form, existingCatalog) => {
 
   if (form.photo.startsWith('data:image')) {
     return uploadPhoto(client, user.id, form.name, form.photo);
+  }
+
+  if (form.photoPath && form.photo === getPhotoUrl(form.photoPath)) {
+    return form.photoPath;
+  }
+
+  if (/^https?:\/\//i.test(form.photo)) {
+    return form.photo;
   }
 
   return form.photoPath || existingCatalog?.photo_path || '';
@@ -393,6 +411,159 @@ export const saveProduct = async ({ form, editProductId }) => {
   });
 
   return fetchStoreData(client, profile);
+};
+
+const findCatalogNameConflict = async (client, nameKey, excludeId = null) => {
+  let query = client
+    .from('product_catalog')
+    .select('id')
+    .eq('name_key', nameKey);
+
+  if (excludeId) {
+    query = query.neq('id', excludeId);
+  }
+
+  const { data, error } = await query.maybeSingle();
+  throwIfError(error, 'Could not check the catalog product name.');
+  return data;
+};
+
+const throwIfCatalogWriteError = (error, fallbackMessage) => {
+  if (error?.code === '23505') {
+    throw new Error('A catalog product with this name already exists.');
+  }
+
+  throwIfError(error, fallbackMessage);
+};
+
+export const updateCatalogProduct = async ({ productId, form }) => {
+  const client = requireClient();
+  const { user, profile } = await requireActiveProfile(client);
+  const name = String(form.name || '').trim();
+  const nameKey = normalizeNameKey(name);
+
+  if (!productId || !name) {
+    throw new Error('Product name is required.');
+  }
+
+  const existingResult = await client
+    .from('product_catalog')
+    .select('id, name, photo_path')
+    .eq('id', productId)
+    .maybeSingle();
+
+  throwIfError(existingResult.error, 'Could not load the catalog product.');
+
+  if (!existingResult.data) {
+    throw new Error('Catalog product not found.');
+  }
+
+  if (await findCatalogNameConflict(client, nameKey, productId)) {
+    throw new Error('A catalog product with this name already exists.');
+  }
+
+  const photoPath = await resolvePhotoPath(client, user, { ...form, name }, existingResult.data);
+  const { data, error } = await client
+    .from('product_catalog')
+    .update({
+      name,
+      name_key: nameKey,
+      plu: String(form.plu || '').trim() || null,
+      barcode: String(form.barcode || '').trim() || null,
+      photo_path: photoPath || null,
+    })
+    .eq('id', productId)
+    .select('id')
+    .maybeSingle();
+
+  throwIfCatalogWriteError(error, 'Could not update the catalog product.');
+
+  if (!data) {
+    throw new Error('Catalog product not found.');
+  }
+
+  await appendActivity(client, profile, {
+    action: 'updated-catalog-product',
+    productName: name,
+    details: existingResult.data.name === name
+      ? `Updated catalog details for ${name}.`
+      : `Renamed catalog product ${existingResult.data.name} to ${name}.`,
+  });
+
+  return { productDB: await fetchCatalogData(client) };
+};
+
+export const createCatalogProduct = async (form) => {
+  const client = requireClient();
+  const { user, profile } = await requireActiveProfile(client);
+  const name = String(form.name || '').trim();
+  const nameKey = normalizeNameKey(name);
+
+  if (!name) {
+    throw new Error('Product name is required.');
+  }
+
+  if (await findCatalogNameConflict(client, nameKey)) {
+    throw new Error('A catalog product with this name already exists.');
+  }
+
+  const photoPath = await resolvePhotoPath(client, user, { ...form, name });
+  const { error } = await client
+    .from('product_catalog')
+    .insert({
+      name,
+      name_key: nameKey,
+      plu: String(form.plu || '').trim() || null,
+      barcode: String(form.barcode || '').trim() || null,
+      photo_path: photoPath || null,
+    });
+
+  throwIfCatalogWriteError(error, 'Could not add the catalog product.');
+
+  await appendActivity(client, profile, {
+    action: 'added-catalog-product',
+    productName: name,
+    details: `Added ${name} to the product catalog.`,
+  });
+
+  return { productDB: await fetchCatalogData(client) };
+};
+
+export const deleteCatalogProduct = async (productId) => {
+  const client = requireClient();
+  const { profile } = await requireDeveloperProfile(client);
+  const existingResult = await client
+    .from('product_catalog')
+    .select('id, name')
+    .eq('id', productId)
+    .maybeSingle();
+
+  throwIfError(existingResult.error, 'Could not load the catalog product.');
+
+  if (!existingResult.data) {
+    throw new Error('Catalog product not found.');
+  }
+
+  const { data, error } = await client
+    .from('product_catalog')
+    .delete()
+    .eq('id', productId)
+    .select('id')
+    .maybeSingle();
+
+  throwIfCatalogWriteError(error, 'Could not delete the catalog product.');
+
+  if (!data) {
+    throw new Error('Catalog product not found.');
+  }
+
+  await appendActivity(client, profile, {
+    action: 'deleted-catalog-product',
+    productName: existingResult.data.name,
+    details: `Deleted ${existingResult.data.name} from the product catalog.`,
+  });
+
+  return { productDB: await fetchCatalogData(client) };
 };
 
 export const deleteDashboardItem = async (productId) => {

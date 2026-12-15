@@ -10,6 +10,8 @@ The old JSON-file backend is no longer the primary data path. The Node server in
 - Database: dashboard items, product catalog, profiles, and activity history now live in Supabase Postgres.
 - Storage: product photos upload to a public Supabase Storage bucket.
 - Admin actions: creating, disabling, and deleting operator auth users now run through a Supabase Edge Function.
+- Product Catalog: staff can search, add, and edit catalog-only products; developers can also delete catalog rows. These actions do not add or remove dashboard items, and catalog changes are recorded in activity history.
+- Catalog exports: the Product Catalog view can download all catalog rows as a CSV.
 
 ## Local setup
 

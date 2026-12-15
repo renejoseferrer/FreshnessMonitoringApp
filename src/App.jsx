@@ -28,6 +28,7 @@ import { ThemeProvider, alpha, createTheme } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import MenuIcon from '@mui/icons-material/Menu';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import RotateLeftIcon from '@mui/icons-material/RotateLeft';
@@ -40,7 +41,9 @@ import {
   bootstrapAppData,
   clearDatabase,
   clearDashboard,
+  createCatalogProduct,
   createOperator,
+  deleteCatalogProduct,
   deleteDashboardItem,
   deleteOperator,
   getSupabaseConfigError,
@@ -51,6 +54,7 @@ import {
   signOut,
   subscribeToAuthChanges,
   toggleOperatorActive,
+  updateCatalogProduct,
 } from './api';
 
 const EMPTY_FORM = {
@@ -60,6 +64,14 @@ const EMPTY_FORM = {
   photo: '',
   photoPath: '',
   expiration: '',
+};
+
+const EMPTY_CATALOG_FORM = {
+  name: '',
+  plu: '',
+  barcode: '',
+  photo: '',
+  photoPath: '',
 };
 
 const EMPTY_LOGIN_FORM = {
@@ -210,6 +222,7 @@ function App() {
   const isMobile = useMediaQuery('(max-width:600px)');
   const crestSrc = `${import.meta.env.BASE_URL}rj-crest.png`;
   const photoInputRef = useRef(null);
+  const catalogPhotoInputRef = useRef(null);
   const bootstrapPromiseRef = useRef(null);
   const supabaseConfigError = getSupabaseConfigError();
   const supportsLiveScanner = typeof window !== 'undefined'
@@ -220,6 +233,14 @@ function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [products, setProducts] = useState([]);
   const [productDB, setProductDB] = useState([]);
+  const [catalogDialogOpen, setCatalogDialogOpen] = useState(false);
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogFilter, setCatalogFilter] = useState('all');
+  const [catalogFormOpen, setCatalogFormOpen] = useState(false);
+  const [catalogEditingProduct, setCatalogEditingProduct] = useState(null);
+  const [catalogForm, setCatalogForm] = useState(EMPTY_CATALOG_FORM);
+  const [catalogSaving, setCatalogSaving] = useState(false);
+  const [catalogDeleteConfirm, setCatalogDeleteConfirm] = useState(null);
   const [operators, setOperators] = useState([]);
   const [session, setSession] = useState(null);
   const [authBooting, setAuthBooting] = useState(true);
@@ -244,6 +265,7 @@ function App() {
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
   const [scanSearchOpen, setScanSearchOpen] = useState(false);
   const [scanDialogOpen, setScanDialogOpen] = useState(false);
+  const [scanDialogTarget, setScanDialogTarget] = useState('form');
   const [imageViewer, setImageViewer] = useState({ open: false, src: '', alt: '', isBarcode: false, rotation: 0 });
 
   const isDeveloper = session?.role === 'developer';
@@ -487,6 +509,146 @@ function App() {
     event.target.value = '';
   };
 
+  const handleOpenCatalogCamera = () => {
+    if (!window.isSecureContext) {
+      setSnackbar({
+        open: true,
+        message: 'Taking photos requires the live HTTPS site.',
+        severity: 'info',
+      });
+      return;
+    }
+
+    catalogPhotoInputRef.current?.click();
+  };
+
+  const handleCatalogPhotoSelected = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setCatalogForm((currentForm) => ({ ...currentForm, photo: reader.result, photoPath: '' }));
+        setPhotoRotation(0);
+      }
+    };
+    reader.onerror = () => {
+      setSnackbar({ open: true, message: 'The photo could not be loaded.', severity: 'error' });
+    };
+    reader.readAsDataURL(file);
+    event.target.value = '';
+  };
+
+  const handleCatalogFormOpen = (product = null) => {
+    setCatalogEditingProduct(product);
+    setCatalogForm(product
+      ? {
+          name: product.name || '',
+          plu: product.plu || '',
+          barcode: product.barcode || '',
+          photo: product.photo || '',
+          photoPath: product.photoPath || '',
+        }
+      : { ...EMPTY_CATALOG_FORM });
+    setPhotoRotation(0);
+    setCatalogFormOpen(true);
+  };
+
+  const handleCatalogFormClose = () => {
+    setCatalogFormOpen(false);
+    setCatalogEditingProduct(null);
+    setCatalogForm({ ...EMPTY_CATALOG_FORM });
+    setPhotoRotation(0);
+  };
+
+  const handleCatalogSave = async () => {
+    const name = catalogForm.name.trim();
+    if (!name) {
+      setSnackbar({ open: true, message: 'Product name is required.', severity: 'error' });
+      return;
+    }
+
+    if (catalogForm.photo && !catalogForm.photo.startsWith('data:image')) {
+      try {
+        const photoUrl = new URL(catalogForm.photo);
+        if (!['http:', 'https:'].includes(photoUrl.protocol)) {
+          throw new Error('invalid protocol');
+        }
+      } catch {
+        setSnackbar({ open: true, message: 'Enter a valid HTTP or HTTPS photo URL.', severity: 'error' });
+        return;
+      }
+    }
+
+    setCatalogSaving(true);
+    try {
+      let photoToSave = catalogForm.photo;
+      if (catalogForm.photo && (catalogForm.photo.startsWith('data:image') || photoRotation)) {
+        photoToSave = await compressPhoto(catalogForm.photo, photoRotation);
+      }
+
+      const formData = { ...catalogForm, name, photo: photoToSave };
+      const payload = catalogEditingProduct
+        ? await updateCatalogProduct({ productId: catalogEditingProduct.id, form: formData })
+        : await createCatalogProduct(formData);
+
+      setProductDB(payload.productDB || []);
+      if (isDeveloper && activityDialogOpen) {
+        void loadActivityHistory();
+      }
+      handleCatalogFormClose();
+      setSnackbar({
+        open: true,
+        message: catalogEditingProduct ? 'Catalog product updated.' : 'Product added to catalog.',
+        severity: 'success',
+      });
+    } catch (error) {
+      setSnackbar({ open: true, message: error.message || 'Could not save the catalog product.', severity: 'error' });
+    } finally {
+      setCatalogSaving(false);
+    }
+  };
+
+  const handleCatalogDelete = async () => {
+    if (!catalogDeleteConfirm) {
+      return;
+    }
+
+    try {
+      const payload = await deleteCatalogProduct(catalogDeleteConfirm.id);
+      setProductDB(payload.productDB || []);
+      if (isDeveloper && activityDialogOpen) {
+        void loadActivityHistory();
+      }
+      setCatalogDeleteConfirm(null);
+      setSnackbar({ open: true, message: 'Catalog product deleted.', severity: 'success' });
+    } catch (error) {
+      setSnackbar({ open: true, message: error.message || 'Could not delete the catalog product.', severity: 'error' });
+    }
+  };
+
+  const exportCatalog = () => {
+    const csvCell = (value) => {
+      const text = String(value || '');
+      const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+      return `"${safeText.replace(/"/g, '""')}"`;
+    };
+    const rows = [
+      ['Name', 'PLU / Article Number', 'Barcode', 'Photo URL'],
+      ...productDB.map((product) => [product.name, product.plu, product.barcode, product.photo]),
+    ];
+    const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`;
+    const url = window.URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `product-catalog-${dayjs().format('YYYY-MM-DD')}.csv`;
+    link.click();
+    window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
+  };
+
   const openScanner = (target) => {
     if (!supportsLiveScanner) {
       setSnackbar({
@@ -502,6 +664,7 @@ function App() {
       return;
     }
 
+    setScanDialogTarget(target);
     setScanDialogOpen(true);
   };
 
@@ -516,7 +679,11 @@ function App() {
 
   const handleScanDialog = (_error, result) => {
     if (result?.text) {
-      setForm((currentForm) => ({ ...currentForm, barcode: result.text }));
+      if (scanDialogTarget === 'catalog') {
+        setCatalogForm((currentForm) => ({ ...currentForm, barcode: result.text }));
+      } else {
+        setForm((currentForm) => ({ ...currentForm, barcode: result.text }));
+      }
       setScanDialogOpen(false);
     }
   };
@@ -675,13 +842,13 @@ function App() {
     }
 
     const today = dayjs().startOf('day');
-    const expirationDate = dayjs(product.expiration);
+    const expirationDate = dayjs(product.expiration).startOf('day');
     const dayDifference = expirationDate.diff(today, 'day');
 
     if (dayDifference < 0) {
       return { accent: '#ef4444', label: 'Expired', helper: 'REMOVE FROM SHELF', tone: '#fecaca' };
     }
-    if (dayDifference <= 1) {
+    if (dayDifference <= 7) {
       return { accent: '#f59e0b', label: 'Urgent', helper: 'MARKDOWN SOON', tone: '#fde68a' };
     }
     return { accent: '#22c55e', label: 'Fresh', helper: 'SAFE', tone: '#bbf7d0' };
@@ -805,6 +972,27 @@ function App() {
   } else if (sortBy === 'name') {
     filteredProducts.sort((leftProduct, rightProduct) => leftProduct.name.localeCompare(rightProduct.name));
   }
+
+  const hasCatalogValue = (value) => Boolean(String(value || '').trim());
+  const catalogSummary = {
+    total: productDB.length,
+    missingPlu: productDB.filter((product) => !hasCatalogValue(product.plu)).length,
+    missingBarcode: productDB.filter((product) => !hasCatalogValue(product.barcode)).length,
+    missingPhoto: productDB.filter((product) => !hasCatalogValue(product.photoPath)).length,
+  };
+  const normalizedCatalogSearch = catalogSearch.trim().toLowerCase();
+  const filteredCatalog = productDB
+    .filter((product) => {
+      const matchesSearch = !normalizedCatalogSearch
+        || [product.name, product.plu, product.barcode]
+          .some((value) => String(value || '').toLowerCase().includes(normalizedCatalogSearch));
+      const matchesFilter = catalogFilter === 'all'
+        || (catalogFilter === 'missingPlu' && !hasCatalogValue(product.plu))
+        || (catalogFilter === 'missingBarcode' && !hasCatalogValue(product.barcode))
+        || (catalogFilter === 'missingPhoto' && !hasCatalogValue(product.photoPath));
+      return matchesSearch && matchesFilter;
+    })
+    .sort((leftProduct, rightProduct) => leftProduct.name.localeCompare(rightProduct.name));
 
   const formatActivityTime = (timestamp) => dayjs(timestamp).format('MMM D, YYYY h:mm A');
 
@@ -942,11 +1130,14 @@ function App() {
               </Box>
               <Typography variant="body2" sx={{ mx: 2.5, mb: 2, color: '#cabfae' }}>
                 {isDeveloper
-                  ? 'Developer can create staff accounts and clear shared data for the whole store.'
+                  ? 'Manage the shared catalog, staff accounts, and store data.'
                   : 'Staff users share the same inventory and product catalog through this app.'}
               </Typography>
               <Divider />
               <List>
+                <ListItem button onClick={() => { setCatalogDialogOpen(true); setDrawerOpen(false); }} sx={{ py: 1.5 }}>
+                  <ListItemText primary="Product Catalog" secondary="View, search, and edit catalog items" />
+                </ListItem>
                 {isDeveloper && (
                   <ListItem button onClick={() => { setOperatorDialogOpen(true); setDrawerOpen(false); }} sx={{ py: 1.5 }}>
                     <ListItemText primary="Manage Logins" secondary="Create or disable named operator accounts" />
@@ -976,6 +1167,7 @@ function App() {
 
           <Box sx={{ px: { xs: 1.2, sm: 2.5, md: 4 }, py: { xs: 1.2, sm: 2.5 }, minHeight: '100vh', background: 'radial-gradient(circle at top, rgba(249,115,22,0.18), transparent 34%), radial-gradient(circle at right, rgba(56,189,248,0.12), transparent 26%), linear-gradient(180deg, #080808 0%, #0d0d0f 38%, #050505 100%)' }}>
             <input ref={photoInputRef} type="file" accept="image/*" capture="environment" onChange={handlePhotoSelected} style={{ display: 'none' }} />
+            <input ref={catalogPhotoInputRef} type="file" accept="image/*" capture="environment" onChange={handleCatalogPhotoSelected} style={{ display: 'none' }} />
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: formVisible ? '1.15fr 0.95fr' : '1fr' }, alignItems: 'start', gap: 2.5, mb: 3 }}>
               <Box sx={{ p: { xs: 1.4, sm: 2 }, borderRadius: '10px', border: '1px solid rgba(244,228,195,0.12)', background: 'linear-gradient(180deg, rgba(17,17,18,0.95), rgba(11,11,12,0.98))', boxShadow: '0 18px 42px rgba(0,0,0,0.28)' }}>
@@ -983,12 +1175,24 @@ function App() {
                   <Typography variant="h5" sx={{ color: '#f8f4eb', fontWeight: 700 }}>
                     Product Finder
                   </Typography>
-                  <Chip label={`${productDB.length} items in catalog`} sx={{ background: alpha('#38bdf8', 0.12), color: '#d9f4ff', border: '1px solid rgba(56,189,248,0.25)', fontWeight: 700 }} />
+                  <Chip
+                    label={`${productDB.length} items in catalog`}
+                    onClick={() => setCatalogDialogOpen(true)}
+                    clickable
+                    sx={{ background: alpha('#38bdf8', 0.12), color: '#d9f4ff', border: '1px solid rgba(56,189,248,0.25)', fontWeight: 700 }}
+                  />
                 </Box>
 
                 <Autocomplete
                   freeSolo
-                  options={productDB.map((product) => product.name).filter(Boolean)}
+                  options={productDB.filter((product) => product.name)}
+                  getOptionLabel={(option) => typeof option === 'string' ? option : option.name || ''}
+                  isOptionEqualToValue={(option, value) => Boolean(value && typeof value !== 'string' && option.id === value.id)}
+                  filterOptions={(options, { inputValue }) => {
+                    const query = inputValue.trim().toLowerCase();
+                    return options.filter((product) => [product.name, product.plu, product.barcode]
+                      .some((value) => String(value || '').toLowerCase().includes(query)));
+                  }}
                   inputValue={search}
                   open={autocompleteOpen}
                   onInputChange={(_, value) => {
@@ -1001,6 +1205,18 @@ function App() {
                   }}
                   onClose={() => setAutocompleteOpen(false)}
                   sx={{ width: '100%' }}
+                  renderOption={(props, product) => (
+                    <li {...props} key={product.id}>
+                      <Box sx={{ minWidth: 0, py: 0.25 }}>
+                        <Typography sx={{ color: '#f8f4eb', fontWeight: 700 }}>{product.name}</Typography>
+                        {(product.plu || product.barcode) && (
+                          <Typography variant="caption" sx={{ color: '#cabfae', display: 'block', overflowWrap: 'anywhere' }}>
+                            {[product.plu && `PLU ${product.plu}`, product.barcode && `Barcode ${product.barcode}`].filter(Boolean).join(' · ')}
+                          </Typography>
+                        )}
+                      </Box>
+                    </li>
+                  )}
                   renderInput={(params) => (
                     <TextField
                       {...params}
@@ -1279,6 +1495,221 @@ function App() {
               </DialogContent>
               <DialogActions sx={{ px: 3, pb: 2, pt: 0.5 }}>
                 <Button onClick={() => setActivityDialogOpen(false)}>Close</Button>
+              </DialogActions>
+            </Dialog>
+
+            <Dialog
+              open={catalogDialogOpen}
+              onClose={() => setCatalogDialogOpen(false)}
+              fullScreen={isMobile}
+              fullWidth
+              maxWidth="md"
+              scroll="paper"
+              PaperProps={{ sx: { background: '#101011', borderRadius: isMobile ? 0 : 4, color: '#f8f4eb' } }}
+            >
+              <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+                <Box>
+                  <Typography variant="h5" sx={{ fontWeight: 800 }}>Product Catalog</Typography>
+                  <Typography variant="body2" sx={{ color: '#cabfae' }}>Search, review, and maintain catalog details.</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                  <Button onClick={exportCatalog} startIcon={<FileDownloadIcon />} sx={{ ...actionButtonSx, color: '#f8f4eb', px: 1.5 }}>
+                    Export catalog
+                  </Button>
+                  <Button onClick={() => handleCatalogFormOpen()} variant="contained" startIcon={<AddIcon />} sx={{ ...actionButtonSx, background: 'linear-gradient(90deg, #f97316, #ef4444)', px: 1.5 }}>
+                    Add to catalog
+                  </Button>
+                </Box>
+              </DialogTitle>
+              <DialogContent sx={{ display: 'grid', alignContent: 'start', gap: 1.7, pt: '10px !important' }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' }, gap: 1 }}>
+                  {[
+                    ['Total products', catalogSummary.total],
+                    ['Missing article number', catalogSummary.missingPlu],
+                    ['Missing barcode', catalogSummary.missingBarcode],
+                    ['Missing photo', catalogSummary.missingPhoto],
+                  ].map(([label, count]) => (
+                    <Box key={label} sx={{ p: 1.2, borderRadius: 3, border: '1px solid rgba(244,228,195,0.10)', background: 'rgba(248,244,235,0.03)', minWidth: 0 }}>
+                      <Typography variant="body2" sx={{ color: '#cabfae', lineHeight: 1.25, minHeight: 32 }}>{label}</Typography>
+                      <Typography variant="h5" sx={{ color: '#f8f4eb', fontWeight: 800 }}>{count}</Typography>
+                    </Box>
+                  ))}
+                </Box>
+
+                <TextField
+                  label="Search name, PLU / article number, or barcode"
+                  value={catalogSearch}
+                  onChange={(event) => setCatalogSearch(event.target.value)}
+                  fullWidth
+                  sx={fieldSx}
+                />
+
+                <Box sx={{ display: 'flex', gap: 0.8, flexWrap: 'wrap' }}>
+                  {[
+                    ['all', `All (${catalogSummary.total})`],
+                    ['missingPlu', `Missing article number (${catalogSummary.missingPlu})`],
+                    ['missingBarcode', `Missing barcode (${catalogSummary.missingBarcode})`],
+                    ['missingPhoto', `Missing photo (${catalogSummary.missingPhoto})`],
+                  ].map(([filter, label]) => (
+                    <Chip
+                      key={filter}
+                      label={label}
+                      clickable
+                      onClick={() => setCatalogFilter(filter)}
+                      sx={{
+                        background: catalogFilter === filter ? alpha('#38bdf8', 0.2) : 'rgba(248,244,235,0.04)',
+                        color: catalogFilter === filter ? '#d9f4ff' : '#cabfae',
+                        border: `1px solid ${catalogFilter === filter ? 'rgba(56,189,248,0.45)' : 'rgba(244,228,195,0.12)'}`,
+                        minHeight: 36,
+                      }}
+                    />
+                  ))}
+                </Box>
+
+                <Box sx={{ display: 'grid', gap: 0.9, maxHeight: { xs: 'none', sm: '52vh' }, overflowY: 'auto', pr: { sm: 0.5 } }}>
+                  {filteredCatalog.length === 0 ? (
+                    <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
+                      {productDB.length ? 'No catalog products match these filters.' : 'The catalog is empty.'}
+                    </Typography>
+                  ) : filteredCatalog.map((product) => (
+                    <Box
+                      key={product.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleCatalogFormOpen(product)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          handleCatalogFormOpen(product);
+                        }
+                      }}
+                      sx={{
+                        display: 'grid',
+                        gridTemplateColumns: '56px minmax(0, 1fr) auto',
+                        alignItems: 'center',
+                        gap: { xs: 1, sm: 1.5 },
+                        p: { xs: 1, sm: 1.2 },
+                        borderRadius: 3,
+                        border: '1px solid rgba(244,228,195,0.10)',
+                        background: 'rgba(248,244,235,0.025)',
+                        cursor: 'pointer',
+                        minWidth: 0,
+                        '&:hover': { borderColor: 'rgba(249,115,22,0.45)', background: 'rgba(248,244,235,0.045)' },
+                        '&:focus-visible': { outline: '2px solid #f97316', outlineOffset: 1 },
+                      }}
+                    >
+                      {product.photo ? (
+                        <Box component="img" src={product.photo} alt="" sx={{ width: 56, height: 56, borderRadius: 2, objectFit: 'cover', background: 'rgba(248,244,235,0.05)' }} />
+                      ) : (
+                        <Box sx={{ width: 56, height: 56, borderRadius: 2, display: 'grid', placeItems: 'center', background: 'rgba(248,244,235,0.04)', border: '1px dashed rgba(244,228,195,0.16)' }}>
+                          <Typography variant="caption" sx={{ color: '#8f877a', textAlign: 'center', lineHeight: 1.1 }}>No photo</Typography>
+                        </Box>
+                      )}
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography sx={{ color: '#f8f4eb', fontWeight: 800, overflowWrap: 'anywhere' }}>{product.name}</Typography>
+                        <Box sx={{ display: 'flex', gap: { xs: 0.4, sm: 1.4 }, flexDirection: { xs: 'column', sm: 'row' }, flexWrap: 'wrap', mt: 0.3 }}>
+                          <Typography variant="body2" sx={{ color: hasCatalogValue(product.plu) ? '#cabfae' : '#81796e', overflowWrap: 'anywhere' }}>
+                            PLU / Article: {hasCatalogValue(product.plu) ? product.plu : 'Not set'}
+                          </Typography>
+                          <Typography variant="body2" sx={{ color: hasCatalogValue(product.barcode) ? '#cabfae' : '#81796e', overflowWrap: 'anywhere' }}>
+                            Barcode: {hasCatalogValue(product.barcode) ? product.barcode : 'Not set'}
+                          </Typography>
+                        </Box>
+                      </Box>
+                      <Box sx={{ display: 'flex', gap: 0.2, alignItems: 'center' }}>
+                        <IconButton aria-label={`Edit ${product.name}`} onClick={(event) => { event.stopPropagation(); handleCatalogFormOpen(product); }} sx={{ color: '#d9f4ff', p: 1.1 }}>
+                          <EditIcon />
+                        </IconButton>
+                        {isDeveloper && (
+                          <IconButton aria-label={`Delete ${product.name}`} onClick={(event) => { event.stopPropagation(); setCatalogDeleteConfirm(product); }} sx={{ color: '#fca5a5', p: 1.1 }}>
+                            <DeleteIcon />
+                          </IconButton>
+                        )}
+                      </Box>
+                    </Box>
+                  ))}
+                </Box>
+              </DialogContent>
+              <DialogActions sx={{ px: 3, pb: 2 }}>
+                <Button onClick={() => setCatalogDialogOpen(false)} sx={{ ...actionButtonSx, color: '#cabfae' }}>Close</Button>
+              </DialogActions>
+            </Dialog>
+
+            <Dialog
+              open={catalogFormOpen}
+              onClose={handleCatalogFormClose}
+              fullScreen={isMobile}
+              fullWidth
+              maxWidth="sm"
+              scroll="paper"
+              PaperProps={{ sx: { background: '#101011', borderRadius: isMobile ? 0 : 4, color: '#f8f4eb' } }}
+            >
+              <DialogTitle sx={{ fontWeight: 800 }}>
+                {catalogEditingProduct ? 'Edit Catalog Product' : 'Add to Catalog'}
+              </DialogTitle>
+              <DialogContent sx={{ display: 'grid', gap: 1.5, alignContent: 'start', pt: '10px !important' }}>
+                <TextField label="Product Name" value={catalogForm.name} onChange={(event) => setCatalogForm((currentForm) => ({ ...currentForm, name: event.target.value }))} fullWidth required autoFocus sx={fieldSx} />
+                <TextField label="PLU / Article Number" value={catalogForm.plu} onChange={(event) => setCatalogForm((currentForm) => ({ ...currentForm, plu: event.target.value }))} fullWidth sx={fieldSx} />
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <TextField label="Barcode" value={catalogForm.barcode} onChange={(event) => setCatalogForm((currentForm) => ({ ...currentForm, barcode: event.target.value }))} fullWidth sx={fieldSx} />
+                  <IconButton aria-label="Scan barcode" color="primary" onClick={() => openScanner('catalog')} sx={{ color: '#38bdf8', p: 1.5 }}>
+                    <QrCodeScannerIcon />
+                  </IconButton>
+                </Box>
+                <TextField
+                  label="Photo image URL (optional)"
+                  value={catalogForm.photo.toLowerCase().startsWith('http') ? catalogForm.photo : ''}
+                  onChange={(event) => {
+                    setCatalogForm((currentForm) => ({ ...currentForm, photo: event.target.value, photoPath: '' }));
+                    setPhotoRotation(0);
+                  }}
+                  fullWidth
+                  helperText="Paste a direct image URL, or use Take Photo below."
+                  sx={fieldSx}
+                />
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, flexWrap: 'wrap', p: 1.3, borderRadius: 3, background: 'rgba(248,244,235,0.03)', border: '1px solid rgba(244,228,195,0.08)' }}>
+                  <Button variant="outlined" onClick={handleOpenCatalogCamera} sx={{ ...actionButtonSx, borderColor: 'rgba(249,115,22,0.5)', color: '#f8f4eb' }}>
+                    {catalogForm.photo ? 'Retake Photo' : 'Take Photo'}
+                  </Button>
+                  {catalogForm.photo && (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+                      <Box component="img" src={catalogForm.photo} alt="Catalog product preview" onClick={() => openImageViewer(catalogForm.photo, `${catalogForm.name || 'Product'} preview`, { rotation: photoRotation })} sx={{ width: 112, height: 112, objectFit: 'cover', transform: `rotate(${photoRotation}deg)`, borderRadius: 2, border: '1px solid rgba(249,115,22,0.6)', cursor: 'zoom-in' }} />
+                      <IconButton aria-label="Rotate photo left" title="Rotate photo left" onClick={() => rotatePhoto(-90)} sx={{ color: '#f8f4eb' }}>
+                        <RotateLeftIcon />
+                      </IconButton>
+                      <IconButton aria-label="Rotate photo right" title="Rotate photo right" onClick={() => rotatePhoto(90)} sx={{ color: '#f8f4eb' }}>
+                        <RotateRightIcon />
+                      </IconButton>
+                      <Button color="error" onClick={() => { setCatalogForm((currentForm) => ({ ...currentForm, photo: '', photoPath: '' })); setPhotoRotation(0); }} sx={{ borderRadius: 999 }}>
+                        Remove
+                      </Button>
+                    </Box>
+                  )}
+                </Box>
+              </DialogContent>
+              <DialogActions sx={{ px: 3, pb: 2 }}>
+                <Button onClick={handleCatalogFormClose} disabled={catalogSaving} sx={{ ...actionButtonSx, color: '#cabfae' }}>Cancel</Button>
+                <Button onClick={() => void handleCatalogSave()} variant="contained" disabled={catalogSaving || !catalogForm.name.trim()} sx={{ ...actionButtonSx, background: 'linear-gradient(90deg, #f97316, #ef4444)' }}>
+                  {catalogSaving ? 'Saving...' : catalogEditingProduct ? 'Save changes' : 'Add to catalog'}
+                </Button>
+              </DialogActions>
+            </Dialog>
+
+            <Dialog open={Boolean(catalogDeleteConfirm)} onClose={() => setCatalogDeleteConfirm(null)} fullWidth maxWidth="xs" PaperProps={{ sx: { background: '#101011', borderRadius: 4, color: '#f8f4eb' } }}>
+              <DialogTitle>Delete catalog product?</DialogTitle>
+              <DialogContent>
+                <Typography sx={{ color: '#f8f4eb', mb: 1 }}>
+                  Delete {catalogDeleteConfirm?.name} from the product catalog?
+                </Typography>
+                <Typography variant="body2" sx={{ color: '#cabfae' }}>
+                  This removes the catalog entry only. Dashboard items are not changed.
+                </Typography>
+              </DialogContent>
+              <DialogActions>
+                <Button onClick={() => setCatalogDeleteConfirm(null)}>Cancel</Button>
+                <Button color="error" variant="contained" onClick={() => void handleCatalogDelete()} sx={{ ...actionButtonSx, px: 1.8, py: 0.8 }}>
+                  Delete
+                </Button>
               </DialogActions>
             </Dialog>
 
