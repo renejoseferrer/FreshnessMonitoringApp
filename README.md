@@ -110,10 +110,6 @@ Set the variables for Production (and Preview if you want preview deployments to
 
 The included [vercel.json](vercel.json) provides SPA route fallback and avoids stale service-worker and manifest responses. The service worker only precaches static build assets.
 
-## Other hosting
-
-The app can still be hosted on Render or another static host that supports build-time `VITE_*` environment variables. The [render.yaml](render.yaml) configuration is retained for existing Render deployments.
-
 ## Supabase notes
 
 - The SQL migration creates a public storage bucket called `product-photos`.
@@ -146,30 +142,6 @@ The developer account signs in with a Supabase Auth email/password account. Oper
 
 Because the frontend runs with `--host`, you can also open the Vite URL from another device on the same network and test shared data there.
 
-### Deploy on Render
-
-This repo includes `render.yaml` for a single Render web service.
-
-Render should be configured with:
-
-- build command: `npm ci && npm run build`
-- start command: `npm run start`
-- health check path: `/health`
-
-Set these environment variables in Render:
-
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
-- `VITE_SUPABASE_PRODUCT_BUCKET=product-photos`
-- `VITE_SUPABASE_ADMIN_OPERATORS_FUNCTION=admin-operators`
-- `PORT=4000`
-
-Render is only hosting the app shell. Auth, database, storage, and operator management all run through Supabase.
-
 Do not set the old local-backend variables like `DEV_USERNAME`, `DEV_PASSWORD`, `STAFF_PASSWORD`, `JWT_SECRET`, or `DATA_DIR` for this Supabase deployment.
 
 The old GitHub Pages flow is not the intended default anymore, but any static host that can inject the `VITE_*` values at build time will also work.
-
-- Render will give you a public URL after the first successful deploy.
-
-Because the data now lives in Supabase, Render restarts do not wipe your expiration data.

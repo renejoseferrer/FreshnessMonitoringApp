@@ -1089,16 +1089,16 @@ function App() {
               backdropFilter: 'blur(18px)',
             }}
           >
-            <Toolbar sx={{ minHeight: 78, gap: 1.5 }}>
-              <IconButton edge="start" color="inherit" aria-label="menu" onClick={() => setDrawerOpen(true)} sx={{ color: '#f8f4eb' }}>
+            <Toolbar sx={{ minHeight: 78, gap: 1.5, width: '100%', maxWidth: 1440, mx: 'auto', px: { xs: 2, sm: 3 } }}>
+              <IconButton edge="start" color="inherit" aria-label="menu" onClick={() => setDrawerOpen(true)} sx={{ color: '#f8f4eb', ml: 0 }}>
                 <MenuIcon />
               </IconButton>
               <Box component="img" src={crestSrc} alt="RJ crest" sx={{ width: 48, height: 48, borderRadius: '50%', boxShadow: '0 10px 30px rgba(0,0,0,0.25)' }} />
               <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                <Typography variant="h6" sx={{ color: '#f8f4eb', lineHeight: 1.1 }}>
+                <Typography variant="h6" sx={{ color: '#f8f4eb', lineHeight: 1.1, overflowWrap: 'anywhere' }}>
                   Expiration Monitoring App
                 </Typography>
-                <Typography variant="body2" sx={{ color: '#cabfae' }}>
+                <Typography variant="body2" sx={{ color: '#cabfae', overflowWrap: 'anywhere' }}>
                   {session.displayName} · {isDeveloper ? 'Developer' : 'Staff'}
                 </Typography>
               </Box>
@@ -1165,12 +1165,13 @@ function App() {
             </Box>
           </Drawer>
 
-          <Box sx={{ px: { xs: 1.2, sm: 2.5, md: 4 }, py: { xs: 1.2, sm: 2.5 }, minHeight: '100vh', background: 'radial-gradient(circle at top, rgba(249,115,22,0.18), transparent 34%), radial-gradient(circle at right, rgba(56,189,248,0.12), transparent 26%), linear-gradient(180deg, #080808 0%, #0d0d0f 38%, #050505 100%)' }}>
+          <Box sx={{ px: { xs: 2, sm: 3, md: 4 }, py: { xs: 2, sm: 2.5 }, minHeight: '100vh', background: 'radial-gradient(circle at top, rgba(249,115,22,0.18), transparent 34%), radial-gradient(circle at right, rgba(56,189,248,0.12), transparent 26%), linear-gradient(180deg, #080808 0%, #0d0d0f 38%, #050505 100%)' }}>
             <input ref={photoInputRef} type="file" accept="image/*" capture="environment" onChange={handlePhotoSelected} style={{ display: 'none' }} />
             <input ref={catalogPhotoInputRef} type="file" accept="image/*" capture="environment" onChange={handleCatalogPhotoSelected} style={{ display: 'none' }} />
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: formVisible ? '1.15fr 0.95fr' : '1fr' }, alignItems: 'start', gap: 2.5, mb: 3 }}>
-              <Box sx={{ p: { xs: 1.4, sm: 2 }, borderRadius: '10px', border: '1px solid rgba(244,228,195,0.12)', background: 'linear-gradient(180deg, rgba(17,17,18,0.95), rgba(11,11,12,0.98))', boxShadow: '0 18px 42px rgba(0,0,0,0.28)' }}>
+            <Box sx={{ width: '100%', maxWidth: 1376, mx: 'auto', minWidth: 0 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: formVisible ? 'minmax(0, 1.15fr) minmax(0, 0.95fr)' : 'minmax(0, 1fr)' }, alignItems: 'start', gap: 2.5, mb: 3 }}>
+              <Box sx={{ p: 2, minWidth: 0, borderRadius: '10px', border: '1px solid rgba(244,228,195,0.12)', background: 'linear-gradient(180deg, rgba(17,17,18,0.95), rgba(11,11,12,0.98))', boxShadow: '0 18px 42px rgba(0,0,0,0.28)' }}>
                 <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexDirection: 'column', gap: 1.2, mb: 1.6, textAlign: 'center' }}>
                   <Typography variant="h5" sx={{ color: '#f8f4eb', fontWeight: 700 }}>
                     Product Finder
@@ -1208,7 +1209,7 @@ function App() {
                   renderOption={(props, product) => (
                     <li {...props} key={product.id}>
                       <Box sx={{ minWidth: 0, py: 0.25 }}>
-                        <Typography sx={{ color: '#f8f4eb', fontWeight: 700 }}>{product.name}</Typography>
+                        <Typography sx={{ color: '#f8f4eb', fontWeight: 700, overflowWrap: 'anywhere' }}>{product.name}</Typography>
                         {(product.plu || product.barcode) && (
                           <Typography variant="caption" sx={{ color: '#cabfae', display: 'block', overflowWrap: 'anywhere' }}>
                             {[product.plu && `PLU ${product.plu}`, product.barcode && `Barcode ${product.barcode}`].filter(Boolean).join(' · ')}
@@ -1248,7 +1249,7 @@ function App() {
               </Box>
 
               {formVisible && (
-                <Box sx={{ borderRadius: 4, p: { xs: 1.6, sm: 2.2 }, border: '1px solid rgba(244,228,195,0.12)', background: 'linear-gradient(180deg, rgba(17,17,18,0.95), rgba(11,11,12,0.98))', boxShadow: '0 18px 42px rgba(0,0,0,0.28)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <Box sx={{ borderRadius: 4, p: { xs: 2, sm: 2.2 }, minWidth: 0, border: '1px solid rgba(244,228,195,0.12)', background: 'linear-gradient(180deg, rgba(17,17,18,0.95), rgba(11,11,12,0.98))', boxShadow: '0 18px 42px rgba(0,0,0,0.28)', display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1.2 }}>
                     <Box>
                       <Typography variant="body2" sx={{ color: '#f97316', fontWeight: 800, letterSpacing: 1.6, textTransform: 'uppercase' }}>
@@ -1327,7 +1328,7 @@ function App() {
               </TextField>
             </Box>
 
-            <Box sx={{ display: 'grid', gap: 1.8 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.8 }}>
               {filteredProducts.length === 0 ? (
                 <Box sx={{ p: 5, textAlign: 'center', borderRadius: 4, border: '1px dashed rgba(244,228,195,0.18)', background: 'rgba(248,244,235,0.02)' }}>
                   <Typography variant="h6" sx={{ color: '#f8f4eb', mb: 0.5 }}>No products found.</Typography>
@@ -1338,29 +1339,29 @@ function App() {
                   const status = getProductStatus(product);
 
                   return (
-                    <Box key={product.id} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) auto' }, alignItems: 'stretch', background: `linear-gradient(180deg, ${alpha(status.accent, 0.3)}, rgba(10,10,11,0.94))`, borderRadius: '10px', p: { xs: 1.8, sm: 2.1 }, border: `1px solid ${alpha(status.accent, 0.34)}`, boxShadow: `0 18px 42px ${alpha(status.accent, 0.14)}`, columnGap: 1.5, rowGap: 1.2, position: 'relative', overflow: 'hidden', '&::before': { content: '""', position: 'absolute', inset: '0 auto 0 0', width: 7, background: status.accent } }}>
+                    <Box key={product.id} sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) auto' }, alignItems: 'stretch', background: `linear-gradient(180deg, ${alpha(status.accent, 0.3)}, rgba(10,10,11,0.94))`, borderRadius: '10px', p: { xs: 2, sm: 2.1 }, pl: { xs: 3, sm: 3.1 }, minWidth: 0, border: `1px solid ${alpha(status.accent, 0.34)}`, boxShadow: `0 18px 42px ${alpha(status.accent, 0.14)}`, columnGap: 1.5, rowGap: 1.2, position: 'relative', overflow: 'hidden', '&::before': { content: '""', position: 'absolute', inset: '0 auto 0 0', width: 7, background: status.accent } }}>
                       <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1.2 }}>
                         <Box sx={{ display: 'flex', alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between', gap: 0.9, flexDirection: { xs: 'column', sm: 'row' } }}>
-                          <Typography variant="h5" sx={{ color: '#f8f4eb', fontSize: { xs: 24, sm: 28 }, fontWeight: 800, lineHeight: 1.05, letterSpacing: 0.1 }}>
+                          <Typography variant="h5" sx={{ color: '#f8f4eb', fontSize: { xs: 24, sm: 28 }, fontWeight: 800, lineHeight: 1.05, letterSpacing: 0.1, minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' }}>
                             {product.name}
                           </Typography>
                           <Chip label={status.label} sx={{ background: alpha(status.accent, 0.15), color: status.tone, border: `1px solid ${alpha(status.accent, 0.32)}`, fontWeight: 800, fontSize: 13, height: 30, px: 0.4 }} />
                         </Box>
 
-                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.1 }}>
-                          <Box sx={{ px: 1.3, py: 1.05, borderRadius: 999, background: 'rgba(0,0,0,0.18)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.1 }}>
+                          <Box sx={{ px: 2, py: 1.05, minWidth: 0, borderRadius: 999, background: 'rgba(0,0,0,0.18)', border: '1px solid rgba(255,255,255,0.08)' }}>
                             <Typography sx={{ color: '#cabfae', fontSize: 11, fontWeight: 700, letterSpacing: 0.9, textTransform: 'uppercase', mb: 0.35 }}>
                               PLU/Article Number
                             </Typography>
-                            <Typography sx={{ color: '#f8f4eb', fontSize: { xs: 18, sm: 20 }, fontWeight: 800, lineHeight: 1.05 }}>
+                            <Typography sx={{ color: '#f8f4eb', fontSize: { xs: 18, sm: 20 }, fontWeight: 800, lineHeight: 1.05, overflowWrap: 'anywhere' }}>
                               {product.plu || '-'}
                             </Typography>
                           </Box>
-                          <Box sx={{ px: 1.3, py: 1.05, borderRadius: 999, background: 'rgba(0,0,0,0.18)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                          <Box sx={{ px: 2, py: 1.05, minWidth: 0, borderRadius: 999, background: 'rgba(0,0,0,0.18)', border: '1px solid rgba(255,255,255,0.08)' }}>
                             <Typography sx={{ color: '#cabfae', fontSize: 11, fontWeight: 700, letterSpacing: 0.9, textTransform: 'uppercase', mb: 0.35 }}>
                               Expiry Date
                             </Typography>
-                            <Typography sx={{ color: '#f8f4eb', fontSize: { xs: 18, sm: 22 }, fontWeight: 800, lineHeight: 1.05 }}>
+                            <Typography sx={{ color: '#f8f4eb', fontSize: { xs: 18, sm: 22 }, fontWeight: 800, lineHeight: 1.05, overflowWrap: 'anywhere' }}>
                               {product.expiration}
                             </Typography>
                           </Box>
@@ -1388,7 +1389,7 @@ function App() {
                         <Box sx={{ mt: 0.15, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 1.2, flexWrap: 'wrap' }}>
                           <Typography variant="body2" sx={{ fontWeight: 800, fontSize: 13, color: status.tone, background: 'rgba(0,0,0,0.18)', borderRadius: 999, px: 1.25, py: 0.65, letterSpacing: 0.55, display: 'inline-flex', alignSelf: 'flex-start' }}>{status.helper}</Typography>
                           {product.updatedBy && (
-                            <Typography variant="body2" sx={{ ml: 'auto', textAlign: 'right', color: '#cabfae', fontSize: 12, fontWeight: 700, letterSpacing: 0.2 }}>
+                            <Typography variant="body2" sx={{ ml: 'auto', textAlign: 'right', color: '#cabfae', fontSize: 12, fontWeight: 700, letterSpacing: 0.2, maxWidth: '100%', overflowWrap: 'anywhere' }}>
                               Expiry set by {product.updatedBy}
                             </Typography>
                           )}
@@ -1406,6 +1407,8 @@ function App() {
                   );
                 })
               )}
+            </Box>
+
             </Box>
 
             <Dialog open={operatorDialogOpen} onClose={() => setOperatorDialogOpen(false)} fullWidth maxWidth="sm" PaperProps={{ sx: { background: '#101011', borderRadius: 4, color: '#f8f4eb' } }}>
@@ -1507,7 +1510,7 @@ function App() {
               scroll="paper"
               PaperProps={{ sx: { background: '#101011', borderRadius: isMobile ? 0 : 4, color: '#f8f4eb' } }}
             >
-              <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+              <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', px: { xs: 2, sm: 3 } }}>
                 <Box>
                   <Typography variant="h5" sx={{ fontWeight: 800 }}>Product Catalog</Typography>
                   <Typography variant="body2" sx={{ color: '#cabfae' }}>Search, review, and maintain catalog details.</Typography>
@@ -1521,7 +1524,7 @@ function App() {
                   </Button>
                 </Box>
               </DialogTitle>
-              <DialogContent sx={{ display: 'grid', alignContent: 'start', gap: 1.7, pt: '10px !important' }}>
+              <DialogContent sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', alignContent: 'start', gap: 1.7, px: { xs: 2, sm: 3 }, pt: '10px !important' }}>
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' }, gap: 1 }}>
                   {[
                     ['Total products', catalogSummary.total],
@@ -1529,8 +1532,8 @@ function App() {
                     ['Missing barcode', catalogSummary.missingBarcode],
                     ['Missing photo', catalogSummary.missingPhoto],
                   ].map(([label, count]) => (
-                    <Box key={label} sx={{ p: 1.2, borderRadius: 3, border: '1px solid rgba(244,228,195,0.10)', background: 'rgba(248,244,235,0.03)', minWidth: 0 }}>
-                      <Typography variant="body2" sx={{ color: '#cabfae', lineHeight: 1.25, minHeight: 32 }}>{label}</Typography>
+                    <Box key={label} sx={{ p: 2, borderRadius: 3, border: '1px solid rgba(244,228,195,0.10)', background: 'rgba(248,244,235,0.03)', minWidth: 0 }}>
+                      <Typography variant="body2" sx={{ color: '#cabfae', lineHeight: 1.25, minHeight: 32, overflowWrap: 'anywhere' }}>{label}</Typography>
                       <Typography variant="h5" sx={{ color: '#f8f4eb', fontWeight: 800 }}>{count}</Typography>
                     </Box>
                   ))}
@@ -1561,6 +1564,9 @@ function App() {
                         color: catalogFilter === filter ? '#d9f4ff' : '#cabfae',
                         border: `1px solid ${catalogFilter === filter ? 'rgba(56,189,248,0.45)' : 'rgba(244,228,195,0.12)'}`,
                         minHeight: 36,
+                        height: 'auto',
+                        maxWidth: '100%',
+                        '& .MuiChip-label': { whiteSpace: 'normal', overflowWrap: 'anywhere', py: 0.5 },
                       }}
                     />
                   ))}
@@ -1588,7 +1594,7 @@ function App() {
                         gridTemplateColumns: '56px minmax(0, 1fr) auto',
                         alignItems: 'center',
                         gap: { xs: 1, sm: 1.5 },
-                        p: { xs: 1, sm: 1.2 },
+                        p: 2,
                         borderRadius: 3,
                         border: '1px solid rgba(244,228,195,0.10)',
                         background: 'rgba(248,244,235,0.025)',
@@ -1647,7 +1653,7 @@ function App() {
               <DialogTitle sx={{ fontWeight: 800 }}>
                 {catalogEditingProduct ? 'Edit Catalog Product' : 'Add to Catalog'}
               </DialogTitle>
-              <DialogContent sx={{ display: 'grid', gap: 1.5, alignContent: 'start', pt: '10px !important' }}>
+              <DialogContent sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5, alignContent: 'start', px: { xs: 2, sm: 3 }, pt: '10px !important' }}>
                 <TextField label="Product Name" value={catalogForm.name} onChange={(event) => setCatalogForm((currentForm) => ({ ...currentForm, name: event.target.value }))} fullWidth required autoFocus sx={fieldSx} />
                 <TextField label="PLU / Article Number" value={catalogForm.plu} onChange={(event) => setCatalogForm((currentForm) => ({ ...currentForm, plu: event.target.value }))} fullWidth sx={fieldSx} />
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
